@@ -118,7 +118,7 @@
     <button id="impBtn">Încarcă date</button>
     <button id="resetCol">Culori implicite</button>
   </div>
-  <div class="sub" style="text-align:center;margin-top:10px">versiunea 8</div>
+  <div class="sub" style="text-align:center;margin-top:10px"><span id="syncSt">versiunea 9</span> · <a href="#" id="syncBtn" style="color:inherit">Sincronizare</a></div>
   <div style="display:none">
   </div>
 </div>
@@ -292,7 +292,7 @@ async function setPhoto(id, file){
 let photoFor = null, colorFor = null;
 
 function load(){ try{ cars = JSON.parse(localStorage.getItem(KEY) || '[]'); }catch(_){ cars = []; } cars.sort((a,b)=>(a.order||0)-(b.order||0)); }
-function save(){ try{ localStorage.setItem(KEY, JSON.stringify(cars)); }catch(_){ } }
+function save(){ try{ localStorage.setItem(KEY, JSON.stringify(cars)); localStorage.setItem('masini.at', String(Date.now())); localStorage.setItem('masini.dirty','1'); }catch(_){ } if (typeof syncSoon==='function') syncSoon(); }
 function b64d(s){ s = s.replace(/-/g,'+').replace(/_/g,'/'); while(s.length%4) s+='='; return decodeURIComponent(escape(atob(s))); }
 function b64e(s){ return btoa(unescape(encodeURIComponent(s))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); }
 
@@ -493,6 +493,57 @@ $('#colorIn').oninput = e => { const c = cars.find(x=>x.id===colorFor); if (c){ 
 $('#photoIn').onchange = e => { const f = e.target.files[0]; if (f && photoFor) setPhoto(photoFor, f); };
 
 render();
+
+/* ---------- sincronizare prin scriptul Google (același ca la Bani) ---------- */
+const DOC = 'masini/cars';
+const lsg = (k,d) => { try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; }catch(_){ return d; } };
+let API = lsg('masini.api', null) || lsg('bani.api', null);
+function setSt(t){ const e = document.getElementById('syncSt'); if (e) e.textContent = t; }
+function connect(txt){
+  const m = String(txt||'').match(/setup=([A-Za-z0-9+/=_-]+)/); if (!m) return false;
+  try{ const o = JSON.parse(atob(m[1].replace(/-/g,'+').replace(/_/g,'/'))); if (!o.u || !o.t) return false;
+    API = o; localStorage.setItem('masini.api', JSON.stringify(o)); sync(); return true; }catch(_){ return false; }
+}
+if (/setup=/.test(location.hash)){ connect(location.hash); try{ history.replaceState(null,'',location.pathname); }catch(_){} }
+let syncing = false, syncT = null;
+function syncSoon(){ clearTimeout(syncT); syncT = setTimeout(sync, 800); }
+async function sync(){
+  if (!API){ setSt('nesincronizat'); return; }
+  if (syncing){ syncSoon(); return; }
+  syncing = true; setSt('se sincronizează…');
+  try{
+    const q = new URLSearchParams({ t: API.t, a: 'all' });
+    const r = await fetch(API.u + '?' + q.toString()).then(x => x.json());
+    if (r.error) throw new Error(r.error);
+    const srv = (r.docs || {})[DOC];
+    const localAt = +(localStorage.getItem('masini.at') || 0), dirty = localStorage.getItem('masini.dirty') === '1';
+    if (srv && Array.isArray(srv.cars) && !dirty && (srv.at || 0) > localAt){
+      const ph = Object.fromEntries(cars.filter(c => c.photo).map(c => [c.id, c.photo]));
+      cars = srv.cars.map(c => ph[c.id] ? { ...c, photo: ph[c.id] } : c);
+      cars.sort((a,b)=>(a.order||0)-(b.order||0));
+      localStorage.setItem(KEY, JSON.stringify(cars)); localStorage.setItem('masini.at', String(srv.at));
+      render();
+    } else if (!srv || dirty || localAt > (srv.at || 0)){
+      const at = localAt || Date.now();
+      const w = await fetch(API.u, { method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'},
+        body: JSON.stringify({ t: API.t, a: 'set', p: DOC, d: { at, cars: cars.map(({photo,...c}) => c) } }) }).then(x => x.json());
+      if (w.error) throw new Error(w.error);
+      localStorage.setItem('masini.at', String(at)); localStorage.removeItem('masini.dirty');
+    }
+    setSt('sincronizat ' + new Date().toLocaleTimeString('ro-RO',{hour:'2-digit',minute:'2-digit'}));
+  }catch(e){ setSt('offline — reîncerc'); setTimeout(sync, 30000); }
+  syncing = false;
+}
+document.getElementById('syncBtn').onclick = async ev => {
+  ev.preventDefault();
+  if (API){ sync(); return; }
+  let t = ''; try{ t = (await navigator.clipboard.readText()).trim(); }catch(_){}
+  if (!/setup=/.test(t)) t = prompt('Lipește linkul de conectare din Bani (Bani → Setări → Conexiune → Copiază link de conectare):') || '';
+  if (!connect(t)) setSt('link de conectare greșit');
+};
+document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
+setInterval(() => { if (!document.hidden) sync(); }, 120000);
+sync();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
 </body>
