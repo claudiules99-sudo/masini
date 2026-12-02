@@ -88,6 +88,28 @@ function syncAllEvents() {
   return n;
 }
 
+/* ---------- curs BNR EUR (zilnic) ---------- */
+function bnrRate_() {
+  var x = UrlFetchApp.fetch('https://www.bnr.ro/nbrfxrates.xml', { muteHttpExceptions: true }).getContentText();
+  var m = x.match(/<Rate currency="EUR">([\d.]+)<\/Rate>/), dt = x.match(/<Cube date="([\d-]+)">/);
+  if (!m) throw new Error('nu găsesc cursul EUR în XML-ul BNR');
+  return { eur: +m[1], date: dt ? dt[1] : '' };
+}
+/** Actualizează cfg.eur și sumele evenimentelor marcate fx (eur × curs + plus lei). */
+function bnrSync(ensureTrigger) {
+  if (ensureTrigger && !ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'bnrSync'; }))
+    ScriptApp.newTrigger('bnrSync').timeBased().everyDays(1).atHour(14).inTimezone(TZ).create();
+  var r = bnrRate_(), docs = readAll_(), cfg = docs['cfg/main'] || {}, n = 0;
+  if (cfg.eur !== r.eur || cfg.eurDate !== r.date) { cfg.eur = r.eur; cfg.eurDate = r.date; writeDoc_('cfg/main', cfg); }
+  Object.keys(docs).forEach(function (p) {
+    var e = docs[p];
+    if (p.indexOf('ev/') !== 0 || !e.fx || !e.eur) return;
+    var a = Math.round((e.eur * r.eur + (+e.plus || 0)) * 100) / 100;
+    if (a !== e.amount) { e.amount = a; writeDoc_(p, e); evHook_(p, e); n++; }
+  });
+  return { ok: true, eur: r.eur, date: r.date, updated: n };
+}
+
 /* ---------- HTTP ---------- */
 function doGet(e) {
   var p = e.parameter || {};
@@ -95,6 +117,7 @@ function doGet(e) {
   try {
     if (p.a === 'all') return json_({ docs: readAll_(), at: Date.now() });
     if (p.a === 'cal') return json_({ events: p.k === 'mira' ? miraEvents_(p.from, p.to) : oreEvents_(p.from, p.to) });
+    if (p.a === 'bnr') return json_(bnrSync(true));
     if (p.a === 'ping') return json_({ ok: true, gemini: !!prop_('GEMINI_KEY') });
     return json_({ error: 'unknown action' });
   } catch (err) { return json_({ error: String(err) }); }
