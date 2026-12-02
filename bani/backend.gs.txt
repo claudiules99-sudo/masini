@@ -90,7 +90,7 @@ function syncAllEvents() {
 
 /* ---------- curs BNR EUR (zilnic) ---------- */
 function bnrRate_() {
-  var x = UrlFetchApp.fetch('https://www.bnr.ro/nbrfxrates.xml', { muteHttpExceptions: true }).getContentText();
+  var x = UrlFetchApp.fetch('https://curs.bnr.ro/nbrfxrates.xml', { muteHttpExceptions: true }).getContentText();
   var m = x.match(/<Rate currency="EUR">([\d.]+)<\/Rate>/), dt = x.match(/<Cube date="([\d-]+)">/);
   if (!m) throw new Error('nu găsesc cursul EUR în XML-ul BNR');
   return { eur: +m[1], date: dt ? dt[1] : '' };
