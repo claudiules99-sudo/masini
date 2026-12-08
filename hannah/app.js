@@ -207,7 +207,7 @@ function render() {
 VIEWS.acasa = () => {
   const m = S.month, s = monthSum(m), o = oreSum(m), cur = m === today().slice(0, 7);
   const tx = (txDoc(m).list || []).filter(x => x.dir === "in");
-  return `
+  return `${complCard()}
   <section class="card hero"><div class="blob"></div>
     <div class="k">${s.left >= 0 ? "Rămâne" : "Ai cheltuit peste"} în ${MONTHS[+m.slice(5, 7) - 1]}</div>
     <div class="big num">${k0(Math.abs(s.left))}<small>lei</small></div>
@@ -566,6 +566,72 @@ window.doSetup = txt => {
   catch (e) { toast("Link invalid"); return false; }
 };
 
+/* ---------- compliment zilnic + Crăciun ---------- */
+const COMPL = [
+  "Copiii de la Reverb au noroc cu tine. Răbdarea ta se aude în fiecare notă pe care o cântă.",
+  "Ești frumoasă azi. Și ieri. Și mâine, garantat.",
+  "Bebe încă nu știe, dar are cea mai caldă mamă din lume.",
+  "Felul în care ai grijă de toți din jurul tău e un dar rar.",
+  "Zâmbetul tău face orice zi mai ușoară.",
+  "Ești mai puternică decât crezi. Și mai blândă decât îți dai seama.",
+  "Ai grijă de bani ca o adevărată șefă. Respect!",
+  "Fiecare oră pe care o ții schimbă ceva într-un copil. Asta contează enorm.",
+  "Ochii tăi sunt locul meu preferat.",
+  "Ai un talent rar: îi faci pe oameni să se simtă acasă.",
+  "Burtica, oboseala, orele, casa... și tot reușești. Ești uimitoare.",
+  "Vocea ta e una dintre cele mai frumoase lucruri pe care le aud.",
+  "Ești exact persoana pe care o vreau lângă mine în orice zi.",
+  "Copiii te iubesc pentru că îi vezi cu adevărat.",
+  "Azi meriți o cafea bună și o pauză fără vinovăție.",
+  "Ai un suflet frumos. Se vede în tot ce faci.",
+  "Lumea e mai bună pentru că ești în ea.",
+  "Ești o profesoară minunată și vei fi o mamă și mai minunată.",
+  "Râsul tău e cel mai bun sunet din casă.",
+  "Nu uita: ai făcut deja destul azi. Ești destul.",
+  "Ești elegantă chiar și în pijama. Mai ales în pijama.",
+  "Ai o liniște în tine care îi calmează pe toți.",
+  "Bebe are deja cea mai frumoasă casă: pe tine.",
+  "Fiecare zi cu tine e o zi bună.",
+  "Ești curajoasă, deșteaptă și foarte, foarte iubită.",
+  "Ai grijă de toți. Azi lasă-i pe alții să aibă grijă de tine.",
+  "Ești motivul pentru care multe lucruri au sens.",
+  "Sensibilitatea ta e o super-putere.",
+  "Ești frumoasă pe dinăuntru și pe dinafară, în ordinea asta.",
+  "Pentru copiii de la Reverb, tu ești „doamna preferată”. Pe bune.",
+  "Iunie o să aducă cel mai frumos cadou, și tu îl porți deja.",
+];
+const COMPL_XMAS = [
+  "Ești cea mai frumoasă luminiță din bradul nostru. 🎄",
+  "Moș Crăciun a întrebat de tine: zice că ai fost cea mai cuminte anul ăsta.",
+  "Primul Crăciun cu bebe în burtică. Ești magie curată. ✨",
+  "Mai caldă decât un ceai cu scorțișoară într-o seară de iarnă.",
+  "Dintre toate cadourile, tu ești cel mai frumos.",
+  "Colindele sună mai bine când le cânți tu.",
+  "Ești motivul pentru care casa miroase a sărbătoare.",
+];
+const isXmas = () => { const t = today(), md = t.slice(5); return md >= "12-01" || md <= "01-06"; };
+function complOfDay() {
+  const t = today(), n = Math.floor(parseD(t) / 864e5), xm = isXmas();
+  const pool = xm && n % 2 === 0 ? COMPL_XMAS : COMPL;
+  return pool[((n * 7) % pool.length + pool.length) % pool.length];
+}
+function complCard() {
+  if (LS.get("h.complHide", "") === today()) return "";
+  return `<section class="card compl"><div style="font-size:26px">💌</div><div style="flex:1"><div class="small mute" style="font-weight:800">Pentru tine, azi</div><div class="ct">${esc(complOfDay())}</div></div><button class="btn ghost sm" onclick="LS.set('h.complHide',today());render()" aria-label="Ascunde">✕</button></section>`;
+}
+function complPopup() {
+  if (!S.api || LS.get("h.complSeen", "") === today()) return;
+  LS.set("h.complSeen", today());
+  setTimeout(() => sheet(isXmas() ? "Pentru tine, azi 🎄" : "Pentru tine, azi 💌", `<p class="ct" style="font-size:22px;margin:4px 0 20px">${esc(complOfDay())}</p><button class="btn rose full" onclick="closeSheet()">Mulțumesc ❤️</button>`), 600);
+}
+function xmasDecor() {
+  document.body.classList.toggle("xmas", isXmas());
+  if (!isXmas() || document.getElementById("snow") || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const sn = document.createElement("div"); sn.id = "snow"; sn.setAttribute("aria-hidden", "true");
+  for (let i = 0; i < 28; i++) { const f = document.createElement("i"); f.textContent = i % 3 ? "•" : "❄"; f.style.left = Math.random() * 100 + "%"; f.style.animationDuration = 8 + Math.random() * 10 + "s"; f.style.animationDelay = -Math.random() * 18 + "s"; f.style.fontSize = (i % 3 ? 6 + Math.random() * 6 : 10 + Math.random() * 8) + "px"; f.style.opacity = .35 + Math.random() * .5; sn.appendChild(f); }
+  document.body.appendChild(sn);
+}
+
 /* ---------- sheet ---------- */
 function sheet(title, body) {
   const sh = $("#sheet");
@@ -574,15 +640,17 @@ function sheet(title, body) {
 }
 window.closeSheet = () => { $("#sheet").classList.remove("on"); $("#scrim").classList.remove("on"); document.body.style.overflow = ""; render(); };
 $("#scrim").onclick = closeSheet;
-Object.assign(window, { go, copy, toast, pull, $, S, render, LS });
+Object.assign(window, { go, copy, toast, pull, $, S, render, LS, today });
 
 /* ---------- pornire ---------- */
 (function boot() {
   if (/setup=/.test(location.hash)) doSetup(location.hash);
   if (!VIEWS[S.view]) S.view = "acasa";
+  xmasDecor();
   render();
   if (S.api) { pull(); shareApi(); }
+  complPopup();
   window.addEventListener("online", () => { S.online = true; flush(); });
-  document.addEventListener("visibilitychange", () => { if (!document.hidden && S.api) pull(); });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && S.api) { pull(); xmasDecor(); complPopup(); } });
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 })();

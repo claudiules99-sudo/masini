@@ -180,3 +180,23 @@ textarea{min-height:80px;resize:vertical}
 .pays button{padding:5px 10px;border-radius:var(--r3);background:var(--card2);font-size:12.5px;font-weight:800;color:var(--mute)}
 .pays button.on.ok{background:var(--sage2);color:#4F7A53} .pays button.on.warn{background:var(--butter2);color:#9A6E1C} .pays button.on.lav{background:var(--lav2);color:#6E5A99}
 .pays .amt{margin-left:auto;background:transparent;color:var(--ink)}
+
+/* compliment */
+.compl{display:flex;gap:12px;align-items:flex-start;background:linear-gradient(135deg,#FFF,#FDF0EC)}
+.ct{font-family:var(--disp);font-size:18px;font-weight:500;line-height:1.35;margin-top:2px}
+/* Crăciun */
+body.xmas{--rose:#D2645A;--rose2:#F6D6D0;--sage:#5E9A6E;--sage2:#D3E8D5;--butter:#E2B04E;background:#FBF6F1}
+body.xmas::before{background:radial-gradient(circle,#F4CFC8,transparent 65%)}
+body.xmas::after{background:radial-gradient(circle,#CFE5D2,transparent 65%)}
+body.xmas .mark{background:linear-gradient(160deg,#D9675C,#B94A41)}
+body.xmas .brand::before{content:"";position:absolute;left:3px;top:-9px;width:30px;height:16px;background:#C8473F;border-radius:16px 16px 4px 4px;transform:rotate(-14deg);box-shadow:0 5px 0 -1px #fff;z-index:1}
+body.xmas .brand::after{content:"";position:absolute;left:28px;top:-13px;width:9px;height:9px;border-radius:50%;background:#fff;z-index:1;box-shadow:0 1px 3px rgba(0,0,0,.15)}
+body.xmas .hero::after{content:"";position:absolute;left:14px;right:14px;top:6px;height:10px;pointer-events:none;
+ background:radial-gradient(circle at 5px 5px,#E25B4F 3.5px,transparent 4px) 0 0/44px 10px repeat-x,radial-gradient(circle at 27px 5px,#E9B949 3.5px,transparent 4px) 0 0/44px 10px repeat-x,radial-gradient(circle at 16px 5px,#5FA36F 3.5px,transparent 4px) 0 0/44px 10px repeat-x;animation:twinkle 2.4s ease-in-out infinite alternate}
+@keyframes twinkle{to{opacity:.55}}
+body.xmas .tabs button.on{background:#F6D6D0}
+body.xmas .tabs button[data-v=ore].on{background:#D3E8D5}
+#snow{position:fixed;inset:0;pointer-events:none;z-index:5;overflow:hidden}
+#snow i{position:absolute;top:-20px;color:#C9D6E2;font-style:normal;animation:fall linear infinite}
+@keyframes fall{to{transform:translateY(110vh) translateX(30px)}}
+@media (prefers-reduced-motion:reduce){body.xmas .hero::after{animation:none}}
