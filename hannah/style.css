@@ -174,3 +174,9 @@ textarea{min-height:80px;resize:vertical}
 .view{animation:fade .3s ease}
 @keyframes fade{from{opacity:0;transform:translateY(6px)}}
 @media (prefers-reduced-motion:reduce){.view,.av.pop{animation:none}}
+
+.kidw{border-top:1px solid var(--line)} .kidw:first-child{border-top:0} .kidw .kid{border-top:0}
+.pays{display:flex;gap:6px;flex-wrap:wrap;margin:-2px 0 10px 54px}
+.pays button{padding:5px 10px;border-radius:var(--r3);background:var(--card2);font-size:12.5px;font-weight:800;color:var(--mute)}
+.pays button.on.ok{background:var(--sage2);color:#4F7A53} .pays button.on.warn{background:var(--butter2);color:#9A6E1C} .pays button.on.lav{background:var(--lav2);color:#6E5A99}
+.pays .amt{margin-left:auto;background:transparent;color:var(--ink)}

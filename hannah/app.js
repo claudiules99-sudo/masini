@@ -139,12 +139,15 @@ function lessons(m) {
   (od.x || []).forEach(x => { if (!out.find(l => l.date === x.date && l.name === x.name)) out.push({ date: x.date, time: x.time || "", name: x.name, src: "man", id: x.id }); });
   return out.sort((p, q) => (p.date + p.time).localeCompare(q.date + q.time) || p.name.localeCompare(q.name));
 }
-function lstate(l) { const st = ((oreDoc(mkey(l.date)).d || {})[l.date] || {})[l.name]; return st ? { s: st.s, r: st.r ?? rateOf(l.name) } : { s: l.src === "man" ? 1 : null, r: rateOf(l.name) }; }
+function lstate(l) { const st = ((oreDoc(mkey(l.date)).d || {})[l.date] || {})[l.name]; return st ? { s: st.s, r: st.r ?? rateOf(l.name), p: st.p } : { s: l.src === "man" ? 1 : null, r: rateOf(l.name), p: l.src === "man" ? "neplatit" : undefined }; }
+const PAYS = { neplatit: { l: "Neplătit", c: "warn" }, cash: { l: "Cash", c: "ok" }, card: { l: "Card", c: "ok" }, avans: { l: "Din avans", c: "lav" } };
+const unpaid = st => st.s === 1 && st.p === "neplatit";
+function defPay(name) { const p = prepaid(name); return p && p.left > 0 ? "avans" : "neplatit"; }
 function nowHM() { const d = new Date(); return pad(d.getHours()) + ":" + pad(d.getMinutes()); }
 function oreSum(m) {
-  let total = 0, came = 0, pend = 0, abs = 0, planned = 0; const t = today();
-  lessons(m).forEach(l => { const st = lstate(l); if (st.s === 1) { total += +st.r; came++; } else if (st.s === 0) abs++; else { planned += +st.r; if (l.date < t || (l.date === t && (l.time || "00:00") <= nowHM())) pend++; } });
-  return { total, came, pend, abs, planned };
+  let total = 0, came = 0, pend = 0, abs = 0, planned = 0, owed = 0; const t = today();
+  lessons(m).forEach(l => { const st = lstate(l); if (st.s === 1) { total += +st.r; came++; if (unpaid(st)) owed += +st.r; } else if (st.s === 0) abs++; else { planned += +st.r; if (l.date < t || (l.date === t && (l.time || "00:00") <= nowHM())) pend++; } });
+  return { total, came, pend, abs, planned, owed };
 }
 
 /* ---------- avansuri (ore plătite înainte) ---------- */
@@ -152,7 +155,7 @@ const payList = () => (doc("pay/main", { list: [] }).list || []);
 function prepaid(name) {
   const ps = payList().filter(p => p.name === name); if (!ps.length) return null;
   const from = ps.map(p => p.date).sort()[0], total = ps.reduce((t, p) => t + +p.n, 0), paid = ps.reduce((t, p) => t + +p.amount, 0);
-  let used = 0; Object.keys(S.docs).filter(k => k.startsWith("ore/")).forEach(k => Object.entries(S.docs[k].d || {}).forEach(([d, o]) => { if (d >= from && o[name] && o[name].s === 1) used++; }));
+  let used = 0; Object.keys(S.docs).filter(k => k.startsWith("ore/")).forEach(k => Object.entries(S.docs[k].d || {}).forEach(([d, o]) => { if (d >= from && o[name] && o[name].s === 1 && (o[name].p === "avans" || o[name].p === undefined)) used++; }));
   const last = ps.map(p => p.date).sort().pop();
   return { total, used, left: total - used, paid, last, from };
 }
@@ -208,7 +211,7 @@ VIEWS.acasa = () => {
   <section class="card hero"><div class="blob"></div>
     <div class="k">${s.left >= 0 ? "Rămâne" : "Ai cheltuit peste"} în ${MONTHS[+m.slice(5, 7) - 1]}</div>
     <div class="big num">${k0(Math.abs(s.left))}<small>lei</small></div>
-    <div class="cap">${pl(o.came,"oră ținută","ore ținute")}${o.pend ? ` · <b>${o.pend} de confirmat</b>` : ""}${cur && o.planned ? ` · încă ~${k0(o.planned)} lei programați` : ""}</div>
+    <div class="cap">${pl(o.came,"oră ținută","ore ținute")}${o.pend ? ` · <b>${o.pend} de confirmat</b>` : ""}${o.owed ? ` · <b>${k0(o.owed)} lei de încasat</b>` : ""}${cur && o.planned ? ` · încă ~${k0(o.planned)} lei programați` : ""}</div>
     <div class="pills"><div class="pill"><div class="l">Venit</div><div class="v in num">+${k0(s.inc)}</div></div><div class="pill"><div class="l">Cheltuieli</div><div class="v out num">−${k0(s.out)}</div></div></div>
     ${o.pend ? `<button class="btn p full" style="margin-top:12px" onclick="go('ore')">Confirmă orele</button>` : ""}
   </section>
@@ -255,7 +258,7 @@ VIEWS.ore = () => {
   return `${pushCard()}
   <section class="card hero sage"><div class="blob"></div><div class="k">Ore în ${MONTHS[+m.slice(5, 7) - 1]}</div>
     <div class="big num">${k0(o.total)}<small>lei</small></div>
-    <div class="cap">${pl(o.came,"oră ținută","ore ținute")} · ${pl(o.abs,"absență","absențe")}${o.pend ? ` · <b>${o.pend} de confirmat</b>` : ""}</div>
+    <div class="cap">${pl(o.came,"oră ținută","ore ținute")} · ${pl(o.abs,"absență","absențe")}${o.pend ? ` · <b>${o.pend} de confirmat</b>` : ""}${o.owed ? ` · <b style="color:var(--out)">${k0(o.owed)} lei neîncasați</b>` : ""}</div>
     ${S.calErr ? `<div class="small" style="margin-top:8px;color:var(--out)">${esc(S.calErr)}</div>` : !cal ? `<div class="small mute" style="margin-top:8px">Citesc calendarul…</div>` : ""}
   </section>
   <div class="weeknav"><button onclick="shiftWeek(-7)">‹ săpt. trecută</button><button onclick="pickDay('${td}')">azi</button><button onclick="shiftWeek(7)">săpt. viitoare ›</button></div>
@@ -265,6 +268,7 @@ VIEWS.ore = () => {
     ${ls.length ? ls.map(kidRow).join("") : `<div class="empty">Nicio oră în ziua asta.</div>`}
     <div class="bar" style="margin-top:12px">${anyPend && S.day <= td ? `<button class="btn p" onclick="allCame()">Toți au venit</button>` : ""}<span class="sp"></span><button class="btn sm" onclick="openAddLesson()">+ oră manuală</button></div>
   </section>
+  ${owedCard()}
   <section class="card"><div class="hd2"><h2>Pe copii, luna asta</h2></div>${perKid(m)}</section>
   <section class="card"><div class="hd2"><h2>Avansuri</h2><button class="add" onclick="openAdvance()" aria-label="Adaugă avans">+</button></div>${advList()}</section>`;
 };
@@ -278,9 +282,10 @@ function kidRow(l) {
   const st = lstate(l), cls = st.s === 1 ? "y" : st.s === 0 ? "n" : "";
   const key = esc(JSON.stringify({ d: l.date, n: l.name, src: l.src, id: l.id || "" }));
   const canHide = l.src === "cal" && st.s == null;
-  return `<div class="kid ${cls}" data-k="${key}"><div class="av">${st.s === 1 ? "✓" : esc(initials(l.name))}</div><div style="flex:1;min-width:0"><div class="nm">${esc(l.name)}</div><div class="tm">${l.time || ""}${l.time ? " · " : ""}${k0(st.r)} lei${l.src === "man" ? " · manuală" : ""}${(() => { const p = prepaid(l.name); return p ? ` · <span class="tag ${p.left > 0 ? "ok" : "warn"}">avans: ${p.left > 0 ? p.left + " rămase" : "terminat"}</span>` : ""; })()}</div></div>
+  const payLine = st.s === 1 ? `<div class="pays">${Object.entries(PAYS).filter(([k]) => k !== "avans" || prepaid(l.name) || st.p === "avans").map(([k, v]) => `<button class="${st.p === k ? "on " + v.c : ""}" onclick="setPay(this,'${k}')">${v.l}</button>`).join("")}<button class="amt" onclick="openLesson(this)">${k0(st.r)} lei ✎</button></div>` : "";
+  return `<div class="kidw"><div class="kid ${cls}" data-k="${key}"><div class="av">${st.s === 1 ? "✓" : esc(initials(l.name))}</div><div style="flex:1;min-width:0"><div class="nm">${esc(l.name)}</div><div class="tm">${l.time || ""}${l.time ? " · " : ""}${k0(st.r)} lei${l.src === "man" ? " · manuală" : ""}${(() => { const p = prepaid(l.name); return p ? ` · <span class="tag ${p.left > 0 ? "ok" : "warn"}">avans: ${p.left > 0 ? p.left + " rămase" : "terminat"}</span>` : ""; })()}</div></div>
     ${canHide ? `<button class="hide" title="Nu e oră" onclick="ignoreEv('${esc(l.raw)}')"><svg viewBox="0 0 24 24" style="width:18px;height:18px"><path d="M3 3l18 18M10.6 6.1A9.8 9.8 0 0112 6c5 0 9 6 9 6a17 17 0 01-3.2 3.8M6.3 7.3A17 17 0 003 12s4 6 9 6a9 9 0 004.3-1.1"/></svg></button>` : ""}
-    <div class="yn"><button class="y ${st.s === 1 ? "on" : ""}" onclick="setKid(this,1)">A venit</button><button class="n ${st.s === 0 ? "on" : ""}" onclick="setKid(this,0)">Absent</button></div></div>`;
+    <div class="yn"><button class="y ${st.s === 1 ? "on" : ""}" onclick="setKid(this,1)">A venit</button><button class="n ${st.s === 0 ? "on" : ""}" onclick="setKid(this,0)">Absent</button></div></div>${payLine ? payLine.replace('<div class="pays">', `<div class="pays" data-k="${key}">`) : ""}</div>`;
 }
 window.pickDay = d => { S.day = d; S.month = mkey(d); render(); };
 window.shiftWeek = n => { const d = parseD(S.day); d.setDate(d.getDate() + n); pickDay(ymd(d)); };
@@ -288,12 +293,35 @@ window.setKid = (btn, v) => {
   const el = btn.closest(".kid"), k = JSON.parse(el.dataset.k), m = mkey(k.d), od = clone(oreDoc(m)); od.d = od.d || {}; od.d[k.d] = od.d[k.d] || {};
   const cur = od.d[k.d][k.n];
   if (cur && cur.s === v) { if (k.src === "man") od.x = (od.x || []).filter(x => x.id !== k.id); delete od.d[k.d][k.n]; }
-  else od.d[k.d][k.n] = { s: v, r: cur ? cur.r : rateOf(k.n) };
+  else od.d[k.d][k.n] = v === 1 ? { s: 1, r: cur ? cur.r : rateOf(k.n), p: cur && cur.p && cur.p !== undefined ? cur.p : defPay(k.n) } : { s: 0, r: cur ? cur.r : rateOf(k.n) };
   put("ore/" + m, od); render();
   const n = document.querySelector(`.kid[data-k='${CSS.escape(el.dataset.k)}'] .av`); if (n && v === 1) n.classList.add("pop");
   if (navigator.vibrate) navigator.vibrate(8);
 };
-window.allCame = () => { const m = mkey(S.day), od = clone(oreDoc(m)); od.d = od.d || {}; od.d[S.day] = od.d[S.day] || {}; lessons(m).filter(l => l.date === S.day).forEach(l => { if (!od.d[S.day][l.name]) od.d[S.day][l.name] = { s: 1, r: rateOf(l.name) }; }); put("ore/" + m, od); render(); toast("Toți au venit ✓"); };
+function recOf(k) { const m = mkey(k.d), od = clone(oreDoc(m)); od.d = od.d || {}; od.d[k.d] = od.d[k.d] || {}; return { m, od, r: od.d[k.d][k.n] }; }
+window.setPay = (btn, p) => { const k = JSON.parse(btn.closest(".pays").dataset.k), x = recOf(k); if (!x.r) return; x.r.p = p; put("ore/" + x.m, x.od); render(); toast(PAYS[p].l); };
+window.openLesson = btn => {
+  const k = JSON.parse(btn.closest(".pays").dataset.k), st = (recOf(k).r) || {};
+  sheet(`${k.n} · ${roShort(k.d)}`, `<label class="field"><span>Suma pentru ora asta (lei)</span><input id="olA" type="number" inputmode="decimal" value="${st.r ?? rateOf(k.n)}" style="font-family:Fraunces,serif;font-size:28px;font-weight:600"></label>
+  <div class="field"><span>Plată</span><div class="chips" id="olP">${Object.entries(PAYS).map(([p, v]) => `<button class="chip ${st.p === p ? "on" : ""}" data-p="${p}" onclick="pickChip(this)">${v.l}</button>`).join("")}</div></div>
+  <p class="small mute" style="margin-top:0">Schimbă doar ora asta. Tariful obișnuit al copilului rămâne ${k0(rateOf(k.n))} lei.</p>
+  <button class="btn p full" onclick='saveLesson(${JSON.stringify(JSON.stringify(k))})'>Salvează</button>`);
+};
+window.saveLesson = ks => { const k = JSON.parse(ks), x = recOf(k); if (!x.r) return; const a = $("#olA").value; if (a !== "") x.r.r = +a; const pb = $("#olP .chip.on"); if (pb) x.r.p = pb.dataset.p; put("ore/" + x.m, x.od); closeSheet(); toast("Salvat"); };
+function owedAll() {
+  const by = {};
+  Object.keys(S.docs).filter(k => k.startsWith("ore/")).forEach(k => Object.entries(S.docs[k].d || {}).forEach(([d, o]) => Object.entries(o).forEach(([n, r]) => { if (r.s === 1 && r.p === "neplatit") { const b = by[n] ||= { sum: 0, ls: [] }; b.sum += +(r.r ?? rateOf(n)); b.ls.push(d); } })));
+  return by;
+}
+function owedCard() {
+  const by = owedAll(), ent = Object.entries(by).sort((a, b) => b[1].sum - a[1].sum); if (!ent.length) return "";
+  const tot = ent.reduce((t, [, b]) => t + b.sum, 0);
+  return `<section class="card"><div class="hd2"><h2>De încasat</h2><span class="num" style="font-size:22px;font-weight:600;color:var(--out)">${k0(tot)} lei</span></div>
+  ${ent.map(([n, b]) => `<div class="row"><div class="l"><div class="t">${esc(n)}</div><div class="s">${pl(b.ls.length, "oră", "ore")} · ${b.ls.sort().map(roShort).join(", ")}</div></div><div class="v">${k0(b.sum)}</div></div>
+  <div class="bar" style="justify-content:flex-end;margin:-4px 0 8px"><span class="small mute">a plătit tot:</span><button class="btn sm" onclick="payAll('${esc(n)}','cash')">Cash</button><button class="btn sm" onclick="payAll('${esc(n)}','card')">Card</button></div>`).join("")}</section>`;
+}
+window.payAll = (n, p) => { Object.keys(S.docs).filter(k => k.startsWith("ore/")).forEach(k => { const od = clone(S.docs[k]); let ch = false; Object.values(od.d || {}).forEach(o => { if (o[n] && o[n].s === 1 && o[n].p === "neplatit") { o[n].p = p; ch = true; } }); if (ch) put(k, od); }); render(); toast(`${n}: încasat ${PAYS[p].l.toLowerCase()}`); };
+window.allCame = () => { const m = mkey(S.day), od = clone(oreDoc(m)); od.d = od.d || {}; od.d[S.day] = od.d[S.day] || {}; lessons(m).filter(l => l.date === S.day).forEach(l => { if (!od.d[S.day][l.name]) od.d[S.day][l.name] = { s: 1, r: rateOf(l.name), p: defPay(l.name) }; }); put("ore/" + m, od); render(); toast("Toți au venit ✓"); };
 window.ignoreEv = raw => { if (!confirm(`„${raw}” nu e oră cu un copil? Nu mai apare deloc la ore.`)) return; const c = cfg(); c.ignore = [...new Set([...(c.ignore || []), raw])]; put("cfg/main", c); render(); toast(`„${raw}” ascuns`); };
 function knownKids() { const s = new Set(Object.keys(cfg().rates || {})); Object.values(S.cal).forEach(c => (c.ev || []).forEach(e => { if (!(cfg().ignore || []).includes(normName(e.summary))) splitKids(e.summary).forEach(k => s.add(k)); })); return [...s].sort((a, b) => a.localeCompare(b, "ro")); }
 window.openAddLesson = () => sheet("Oră manuală", `
@@ -301,7 +329,7 @@ window.openAddLesson = () => sheet("Oră manuală", `
   <datalist id="kidsDL">${knownKids().map(k => `<option value="${esc(k)}">`).join("")}</datalist>
   <div class="g2"><label class="field"><span>Data</span><input id="axD" type="date" value="${S.day}"></label><label class="field"><span>Sumă (lei)</span><input id="axR" type="number" inputmode="decimal" placeholder="${cfg().defRate}"></label></div>
   <button class="btn p full" onclick="addLesson()">Adaugă ora</button>`);
-window.addLesson = () => { const n = normName($("#axN").value), d = $("#axD").value, r = $("#axR").value; if (!n || !d) { toast("Pune numele și data"); return; } const m = mkey(d), od = clone(oreDoc(m)); od.x = od.x || []; od.x.push({ id: uid(), date: d, name: n }); od.d = od.d || {}; od.d[d] = od.d[d] || {}; od.d[d][n] = { s: 1, r: r !== "" ? +r : rateOf(n) }; put("ore/" + m, od); closeSheet(); S.day = d; render(); toast("Ora a fost adăugată"); };
+window.addLesson = () => { const n = normName($("#axN").value), d = $("#axD").value, r = $("#axR").value; if (!n || !d) { toast("Pune numele și data"); return; } const m = mkey(d), od = clone(oreDoc(m)); od.x = od.x || []; od.x.push({ id: uid(), date: d, name: n }); od.d = od.d || {}; od.d[d] = od.d[d] || {}; od.d[d][n] = { s: 1, r: r !== "" ? +r : rateOf(n), p: defPay(n) }; put("ore/" + m, od); closeSheet(); S.day = d; render(); toast("Ora a fost adăugată"); };
 function advList() {
   const names = [...new Set(payList().map(p => p.name))];
   if (!names.length) return `<div class="empty">Când un părinte plătește mai multe ore înainte, apasă + și bifează aici.</div>`;
