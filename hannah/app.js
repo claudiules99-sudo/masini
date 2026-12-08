@@ -146,7 +146,7 @@ function defPay(name) { const p = prepaid(name); return p && p.left > 0 ? "avans
 function nowHM() { const d = new Date(); return pad(d.getHours()) + ":" + pad(d.getMinutes()); }
 function oreSum(m) {
   let total = 0, came = 0, pend = 0, abs = 0, planned = 0, owed = 0; const t = today();
-  lessons(m).forEach(l => { const st = lstate(l); if (st.s === 1) { total += +st.r; came++; if (unpaid(st)) owed += +st.r; } else if (st.s === 0) abs++; else { planned += +st.r; if (l.date < t || (l.date === t && (l.time || "00:00") <= nowHM())) pend++; } });
+  lessons(m).forEach(l => { const st = lstate(l); if (st.s === 1) { came++; if (unpaid(st)) owed += +st.r; else total += +st.r; } else if (st.s === 0) abs++; else { planned += +st.r; if (l.date < t || (l.date === t && (l.time || "00:00") <= nowHM())) pend++; } });
   return { total, came, pend, abs, planned, owed };
 }
 
@@ -253,7 +253,7 @@ VIEWS.ore = () => {
   const week = []; for (let i = 0; i < 7; i++) { const x = new Date(mon); x.setDate(mon.getDate() + i); week.push(ymd(x)); }
   if (week.some(w => mkey(w) !== m)) week.forEach(w => { if (mkey(w) !== m) ensureCal(mkey(w)); });
   const dayCell = d => { const ls = lessons(mkey(d)).filter(l => l.date === d); return `<button class="dc ${d === S.day ? "on" : ""} ${d === td ? "td" : ""}" onclick="pickDay('${d}')"><div class="w">${DSHORT[parseD(d).getDay()]}</div><div class="d">${+d.slice(8)}</div><div class="p">${ls.slice(0, 4).map(l => { const s = lstate(l).s; return `<i class="${s === 1 ? "y" : s === 0 ? "n" : ""}"></i>`; }).join("")}</div></button>`; };
-  const ls = lessons(m).filter(l => l.date === S.day), dayTot = ls.reduce((s, l) => s + (lstate(l).s === 1 ? +lstate(l).r : 0), 0);
+  const ls = lessons(m).filter(l => l.date === S.day), dayTot = ls.reduce((s, l) => { const st = lstate(l); return s + (st.s === 1 && !unpaid(st) ? +st.r : 0); }, 0);
   const anyPend = ls.some(l => lstate(l).s == null);
   return `${pushCard()}
   <section class="card hero sage"><div class="blob"></div><div class="k">Ore în ${MONTHS[+m.slice(5, 7) - 1]}</div>
@@ -273,10 +273,10 @@ VIEWS.ore = () => {
   <section class="card"><div class="hd2"><h2>Avansuri</h2><button class="add" onclick="openAdvance()" aria-label="Adaugă avans">+</button></div>${advList()}</section>`;
 };
 function perKid(m) {
-  const by = {}; lessons(m).forEach(l => { const st = lstate(l); const b = by[l.name] ||= { n: 0, s: 0, a: 0 }; if (st.s === 1) { b.n++; b.s += +st.r; } else if (st.s === 0) b.a++; });
+  const by = {}; lessons(m).forEach(l => { const st = lstate(l); const b = by[l.name] ||= { n: 0, s: 0, a: 0 }; if (st.s === 1) { b.n++; if (!unpaid(st)) b.s += +st.r; else b.o = (b.o || 0) + +st.r; } else if (st.s === 0) b.a++; });
   const ent = Object.entries(by).filter(([, b]) => b.n || b.a).sort((a, b) => b[1].s - a[1].s);
   if (!ent.length) return `<div class="empty">Încă nicio oră confirmată.</div>`;
-  return ent.map(([n, b]) => `<div class="row tap" onclick="openRate('${esc(n)}')"><div class="av" style="width:36px;height:36px;font-size:13px">${esc(initials(n))}</div><div class="l"><div class="t">${esc(n)}</div><div class="s">${pl(b.n,"oră","ore")}${b.a ? ` · ${pl(b.a,"absență","absențe")}` : ""} · ${k0(rateOf(n))} lei/oră</div></div><div class="v">${k0(b.s)}</div></div>`).join("");
+  return ent.map(([n, b]) => `<div class="row tap" onclick="openRate('${esc(n)}')"><div class="av" style="width:36px;height:36px;font-size:13px">${esc(initials(n))}</div><div class="l"><div class="t">${esc(n)}</div><div class="s">${pl(b.n,"oră","ore")}${b.a ? ` · ${pl(b.a,"absență","absențe")}` : ""} · ${k0(rateOf(n))} lei/oră${b.o ? ` · <b style="color:var(--out)">${k0(b.o)} neîncasați</b>` : ""}</div></div><div class="v">${k0(b.s)}</div></div>`).join("");
 }
 function kidRow(l) {
   const st = lstate(l), cls = st.s === 1 ? "y" : st.s === 0 ? "n" : "";
